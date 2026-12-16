@@ -30,6 +30,9 @@ li{display:flex;gap:8px;align-items:center;background:var(--card);border:1px sol
 li .t{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}li small{display:block;color:var(--mut)}
 li.late{border-color:var(--bad)}li.late small{color:var(--bad)}li.done .t{opacity:.55;text-decoration:line-through}
 li button{min-height:38px;padding:6px 10px;font-size:14px}
+.cats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:14px}
+.cats button{padding:8px 4px;font-size:13px;line-height:1.25;overflow-wrap:anywhere}.cats b{display:block;font-size:14px;margin-top:4px}
+.cats button[aria-selected=true]{background:var(--acc);color:var(--on);border-color:var(--acc)}
 .empty{color:var(--mut);padding:6px 2px}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
 .cal span{font-size:12px;color:var(--mut)}
@@ -63,7 +66,7 @@ label.chk{display:flex;gap:6px;align-items:center}label.chk input{width:20px;min
 
 <section id="p0">
   <h2>BUGÜNÜN PLANI</h2><ul id="dayToday"></ul>
-  <h2>GECİKEN VE 7 GÜN İÇİNDEKİ ÖDEMELER</h2><ul id="soon"></ul>
+  <h2>GECİKEN VE 7 GÜN İÇİNDEKİ ÖDEME VE ALACAKLAR</h2><ul id="soon"></ul>
   <h2>SIRADAKİ ETKİNLİKLER</h2><ul id="next"></ul>
 </section>
 
@@ -78,15 +81,16 @@ label.chk{display:flex;gap:6px;align-items:center}label.chk input{width:20px;min
 </section>
 
 <section id="p2" hidden>
-  <div class="stats"><div class="card"><span class="sub">Geciken</span><b id="sLate"></b></div><div class="card"><span class="sub">Bu ay kalan</span><b id="sDue"></b></div><div class="card"><span class="sub">Bu ay ödenen</span><b id="sPaid"></b></div></div>
-  <h2>YENİ ÖDEME</h2>
+  <div class="cats" id="cats"></div>
+  <div class="stats"><div class="card"><span class="sub">Geciken</span><b id="sLate"></b></div><div class="card"><span class="sub" id="lDue">Bu ay kalan</span><b id="sDue"></b></div><div class="card"><span class="sub" id="lPaid">Bu ay ödenen</span><b id="sPaid"></b></div></div>
+  <h2 id="hNew">YENİ ÖDEME</h2>
   <form id="payForm" class="card">
     <input name="title" placeholder="Ödeme adı (kira, elektrik…)" required aria-label="Ödeme adı">
     <div class="row"><input name="amount" inputmode="decimal" placeholder="Tutar ₺" aria-label="Tutar"><input type="date" name="date" required aria-label="Son ödeme tarihi"></div>
     <div class="row"><label class="chk"><input type="checkbox" name="monthly">Her ay tekrarla</label><button class="pri">Ekle</button></div>
   </form>
   <h2>BEKLEYEN</h2><ul id="open"></ul>
-  <h2>ÖDENEN</h2><ul id="paid"></ul>
+  <h2 id="hPaid">ÖDENEN</h2><ul id="paid"></ul>
 </section>
 
 <section id="p3" hidden>
@@ -153,18 +157,22 @@ function parse(text,now){
     else if(!part&&h>=1&&h<=7&&!/^0/.test(clock[1]))h+=12;
     if(h<24&&min<60)time=pad(h)+':'+pad(min);
   }
-  const pay=amount!==null||/(?<![\p{L}])(öde|fatura|taksit|kira(?![\p{L}]|lık)|kirası|aidat|borç|borcu)/u.test(s);
+  const alacak=/(?<![\p{L}])(alacak(?![\p{L}])|alacaklar|alacağım var|borçlu)|tahsil/u.test(s)||(amount!==null&&/(?<![\p{L}])alacağım/u.test(s)&&/[dt][ae]n(?![\p{L}])/u.test(s));
+  const pay=alacak||amount!==null||/(?<![\p{L}])(öde|fatura|taksit|kira(?![\p{L}]|lık)|kirası|aidat|borç|borcu)/u.test(s);
   if(pay&&amount===null&&(m=take(re('(\\d{2,})'))))amount=+m[1];
   s=s.replace(new RegExp(L+'(ekle|kaydet|hatırlat|yaz|olarak|takvime)'+R,'gu'),' ').replace(/\s+/g,' ').replace(/^[\s,:\-]+|[\s,:\-]+$/g,'');
   if(pay)s=s.replace(new RegExp(L+'(öde|ödenecek|ödeyeceğim|ödemesi)'+R,'gu'),' ').replace(/\s+/g,' ').trim();
   const title=cap(s||(pay?'ödeme':'etkinlik'));
-  if(pay)return{type:'pay',title,date:iso(date||today),amount,paid:false,monthly};
+  if(pay)return{type:'pay',cat:alacak?'alacak':/orhaniye/u.test(s)?'orhan':'kendi',title,date:iso(date||today),amount,paid:false,monthly};
   return{type:'event',title,date:iso(date||today),time};
 }
 function cap(s){return s.charAt(0).toLocaleUpperCase('tr')+s.slice(1)}
 </script>
 <script>
 const $=id=>document.getElementById(id);
+const CATS={kendi:'Kendi Harcamalarım',orhan:'Orhaniyespor Harcamalarım',alacak:'Alacaklarım'};
+const catOf=v=>CATS[v.cat]?v.cat:'kendi';
+let cat='kendi';
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
 const money=n=>new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY'}).format(n||0);
 const nice=d=>new Date(d+'T00:00').toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'long'});
@@ -194,9 +202,9 @@ function row(id,x){
   const t=el('div',x.title,'t');
   let info=x.type==='note'?new Date(x.created).toLocaleDateString('tr-TR'):nice(x.date)+(x.time?' · '+x.time:'');
   if(x.type==='pay'){
-    info=(x.amount!=null?money(x.amount)+' · ':'')+info+(x.monthly?' · her ay':'');
+    info=(x.amount!=null?money(x.amount)+' · ':'')+info+(x.monthly?' · her ay':'')+' · '+CATS[catOf(x)];
     if(x.paid)li.className='done';else if(x.date<today){li.className='late';info+=' · GECİKTİ'}
-    const b=el('button',x.paid?'Geri al':'Ödendi',x.paid?'':'pri');b.onclick=()=>togglePaid(id,x);li.append(b);
+    const b=el('button',x.paid?'Geri al':catOf(x)==='alacak'?'Tahsil edildi':'Ödendi',x.paid?'':'pri');b.onclick=()=>togglePaid(id,x);li.append(b);
   }
   t.append(el('small',info));li.prepend(t);
   const rm=el('button','Sil');let armed;
@@ -213,11 +221,24 @@ function render(){
   fill('soon',by(v=>v.type==='pay'&&!v.paid&&v.date<=plus(7)),'Yakında ödeme yok.');
   fill('next',by(v=>v.type==='event'&&v.date>today).slice(0,5),'Planlanmış etkinlik yok.');
   const sum=a=>money(a.reduce((s,[,v])=>s+(v.amount||0),0));
-  $('sLate').textContent=sum(by(v=>v.type==='pay'&&!v.paid&&v.date<today));
-  $('sDue').textContent=sum(by(v=>v.type==='pay'&&!v.paid&&v.date.startsWith(ym)));
-  $('sPaid').textContent=sum(by(v=>v.type==='pay'&&v.paid&&v.date.startsWith(ym)));
-  fill('open',by(v=>v.type==='pay'&&!v.paid),'Bekleyen ödeme yok.');
-  fill('paid',by(v=>v.type==='pay'&&v.paid).reverse().slice(0,20),'Henüz ödenen yok.');
+  const al=cat==='alacak',mine=by(v=>v.type==='pay'&&catOf(v)===cat);
+  const open=mine.filter(([,v])=>!v.paid),done=mine.filter(([,v])=>v.paid);
+  $('cats').replaceChildren(...Object.entries(CATS).map(([k,name])=>{
+    const b=el('button',name);b.type='button';b.setAttribute('aria-selected',k===cat);
+    b.append(el('b',sum(by(v=>v.type==='pay'&&!v.paid&&catOf(v)===k))));
+    b.onclick=()=>{cat=k;render()};return b;
+  }));
+  $('lDue').textContent=al?'Bu ay beklenen':'Bu ay kalan';
+  $('lPaid').textContent=al?'Bu ay tahsil':'Bu ay ödenen';
+  $('hNew').textContent=(al?'YENİ ALACAK · ':'YENİ ÖDEME · ')+CATS[cat].toLocaleUpperCase('tr');
+  $('hPaid').textContent=al?'TAHSİL EDİLEN':'ÖDENEN';
+  $('payForm').title.placeholder=al?'Kimden, ne için?':cat==='orhan'?'Harcama adı (malzeme, lisans…)':'Ödeme adı (kira, elektrik…)';
+  $('payForm').date.setAttribute('aria-label',al?'Beklenen tahsil tarihi':'Son ödeme tarihi');
+  $('sLate').textContent=sum(open.filter(([,v])=>v.date<today));
+  $('sDue').textContent=sum(open.filter(([,v])=>v.date.startsWith(ym)));
+  $('sPaid').textContent=sum(done.filter(([,v])=>v.date.startsWith(ym)));
+  fill('open',open,al?'Bekleyen alacak yok.':'Bekleyen ödeme yok.');
+  fill('paid',done.reverse().slice(0,20),al?'Henüz tahsil edilen yok.':'Henüz ödenen yok.');
   const q=$('q').value.toLocaleLowerCase('tr');
   fill('notes',[...items].filter(([,v])=>v.type==='note'&&v.title.toLocaleLowerCase('tr').includes(q)).sort((a,b)=>b[1].created-a[1].created),q?'Eşleşen not yok.':'Henüz not yok.');
   // takvim
@@ -246,8 +267,10 @@ $('q').oninput=render;
 function summary(){
   const t=iso(new Date());
   const ev=by(v=>v.type==='event'&&v.date===t).map(([,v])=>(v.time?'saat '+v.time+', ':'')+v.title);
-  const py=by(v=>v.type==='pay'&&!v.paid&&v.date<=plus(7)).map(([,v])=>v.title+(v.amount!=null?', '+v.amount+' lira':'')+', '+(v.date<t?'gecikmiş':nice(v.date)));
-  return('Bugün '+(ev.length?ev.length+' kayıt var. '+ev.join('. '):'planlanmış bir şey yok')+'. '+(py.length?'Yaklaşan ödemeler: '+py.join('. '):'Yakında ödeme yok')+'.').slice(0,2000);
+  const say=list=>list.map(([,v])=>v.title+(v.amount!=null?', '+v.amount+' lira':'')+', '+(v.date<t?'gecikmiş':nice(v.date))).join('. ');
+  const due=by(v=>v.type==='pay'&&!v.paid&&v.date<=plus(7));
+  const py=due.filter(([,v])=>catOf(v)!=='alacak'),al=due.filter(([,v])=>catOf(v)==='alacak');
+  return('Bugün '+(ev.length?ev.length+' kayıt var. '+ev.join('. '):'planlanmış bir şey yok')+'. '+(py.length?'Yaklaşan ödemeler: '+say(py):'Yakında ödeme yok')+'.'+(al.length?' Beklenen alacaklar: '+say(al)+'.':'')).slice(0,2000);
 }
 function read(){const s=summary();msg(s);if(tts){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(s);u.lang='tr-TR';speechSynthesis.speak(u)}}
 $('say').onclick=read;
@@ -259,7 +282,9 @@ function run(){
   if(o.type==='read'){$('cmd').value='';return read()}
   const id=create(o);if(!id)return;
   $('cmd').value='';
-  const kind={event:'Takvime',pay:'Ödemelere',note:'Notlara'}[o.type];
+  if(o.type==='pay')cat=o.cat;
+  const kind={event:'Takvime',pay:CATS[o.cat]+' bölümüne',note:'Notlara'}[o.type];
+  render();
   msg(kind+' eklendi: '+o.title+(o.date?' · '+nice(o.date):'')+(o.time?' '+o.time:'')+(o.amount!=null?' · '+money(o.amount):''),()=>del(id));
 }
 $('cmdForm').onsubmit=e=>{e.preventDefault();if(dict)dict.abort();run()};
@@ -267,7 +292,7 @@ $('evForm').onsubmit=e=>{e.preventDefault();const f=e.target;if(create({type:'ev
 $('payForm').onsubmit=e=>{e.preventDefault();const f=e.target;
   const raw=f.amount.value.replace(/[^\d.,]/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.');
   const a=raw?Number(raw):null;if(Number.isNaN(a)){msg('Tutar anlaşılamadı.');return}
-  if(create({type:'pay',title:f.title.value.trim(),amount:a,date:f.date.value,paid:false,monthly:f.monthly.checked})){f.reset();f.date.value=iso(new Date());msg('Ödeme eklendi.')}};
+  if(create({type:'pay',title:f.title.value.trim(),amount:a,cat,date:f.date.value,paid:false,monthly:f.monthly.checked})){f.reset();f.date.value=iso(new Date());msg(CATS[cat]+' bölümüne eklendi.')}};
 $('noteForm').onsubmit=e=>{e.preventDefault();const f=e.target,t=f.title.value.trim();if(t&&create({type:'note',title:t}))f.reset()};
 $('payForm').date.value=iso(new Date());
 render();
