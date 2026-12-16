@@ -1,0 +1,12 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Yalnızca Levent Şanlı'nın doğrulanmış Google hesabı, yalnızca kendi kayıtları.
+    match /users/{uid}/items/{item} {
+      allow read, write: if request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'leventsanli.ls@gmail.com';
+    }
+  }
+}
