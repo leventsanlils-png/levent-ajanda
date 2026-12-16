@@ -162,9 +162,11 @@ function parse(text,now){
   if(pay&&amount===null&&(m=take(re('(\\d{2,})'))))amount=+m[1];
   s=s.replace(new RegExp(L+'(ekle|kaydet|hatırlat|yaz|olarak|takvime)'+R,'gu'),' ').replace(/\s+/g,' ').replace(/^[\s,:\-]+|[\s,:\-]+$/g,'');
   if(pay)s=s.replace(new RegExp(L+'(öde|ödenecek|ödeyeceğim|ödemesi)'+R,'gu'),' ').replace(/\s+/g,' ').trim();
+  const orhan=/orhaniye/u.test(s);
   if(pay)s=s.replace(new RegExp(L+'(orhaniyespor için'+(alacak?'|alacağım var|alacağım|alacak|borçlu':'')+')'+R,'gu'),' ').replace(/\s+/g,' ').trim();
+  if(alacak&&/[dt][ae]n$/u.test(s))s+=' alacak';
   const title=cap(s||(pay?'ödeme':'etkinlik'));
-  if(pay)return{type:'pay',cat:alacak?'alacak':/orhaniye/u.test(s)?'orhan':'kendi',title,date:iso(date||today),amount,paid:false,monthly};
+  if(pay)return{type:'pay',cat:alacak?'alacak':orhan?'orhan':'kendi',title,date:iso(date||today),amount,paid:false,monthly};
   return{type:'event',title,date:iso(date||today),time};
 }
 function cap(s){return s.charAt(0).toLocaleUpperCase('tr')+s.slice(1)}
