@@ -23,8 +23,8 @@ input,textarea{width:100%;min-width:0}button{cursor:pointer}
 .pri{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
 .row{display:flex;gap:8px;margin-top:8px}.row>*{flex:1;min-width:0}.row>button{flex:0 0 auto}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:14px}
-nav button{padding:8px 2px;font-size:14px}nav button[aria-selected=true]{background:var(--acc);color:var(--on);border-color:var(--acc)}
+nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:14px}
+nav button{padding:8px 1px;font-size:12px;overflow-wrap:anywhere}nav button[aria-selected=true]{background:var(--acc);color:var(--on);border-color:var(--acc)}
 ul{list-style:none;margin:0;padding:0}
 li{display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:6px}
 li .t{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}li small{display:block;color:var(--mut)}
@@ -36,6 +36,9 @@ li button{min-height:38px;padding:6px 10px;font-size:14px}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
 .tiles button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 8px;border-radius:16px;overflow-wrap:anywhere}
 .tiles .ic{font-size:36px;line-height:1.2}.tiles b{font-size:15px}.tiles small{color:var(--mut);font-variant-numeric:tabular-nums}
+.tiles .wide{grid-column:1/-1}.tiles button.alarm{border-color:var(--bad);border-width:2px}.tiles button.alarm small{color:var(--bad);font-weight:600}
+.rem li{flex-wrap:wrap}.rem li .t{flex-basis:100%}
+.rem a{flex:1;text-align:center;border:1px solid var(--line);border-radius:10px;padding:8px;font-size:14px;color:inherit;text-decoration:none}
 .boss{display:inline-block;margin-top:6px;font-size:14px;font-weight:600;color:var(--acc)}
 .gate{text-align:center;padding:28px 12px;margin-top:14px}
 .locked #nav,.locked section,.locked #cmdCard{display:none!important}
@@ -77,6 +80,14 @@ label.chk{display:flex;gap:6px;align-items:center}label.chk input{width:20px;min
   <h2>BUGÜNÜN PLANI</h2><ul id="dayToday"></ul>
   <h2>GECİKEN VE 7 GÜN İÇİNDEKİ ÖDEME VE ALACAKLAR</h2><ul id="soon"></ul>
   <h2>SIRADAKİ ETKİNLİKLER</h2><ul id="next"></ul>
+</section>
+
+<section id="p4" class="rem" hidden>
+  <div class="row"><label class="sub" for="lead" style="align-self:center">Kaç gün önceden hatırlatsın?</label><select id="lead"><option value="1">1 gün</option><option value="3">3 gün</option><option value="7">7 gün</option><option value="15">15 gün</option></select></div>
+  <h2>GECİKEN</h2><ul id="rLate"></ul>
+  <h2>BUGÜN SON GÜN</h2><ul id="rToday"></ul>
+  <h2>YAKLAŞAN</h2><ul id="rSoon"></ul>
+  <p class="sub">Uygulama kapalıyken de telefon bildirimi almak için ödemenin altındaki “Google Takvim'e ekle” düğmesine dokunup kaydedin.</p>
 </section>
 
 <section id="p1" hidden>
@@ -225,6 +236,15 @@ function row(id,x){
 }
 function fill(id,list,empty){$(id).replaceChildren(...(list.length?list.map(([k,v])=>row(k,v)):[el('li',empty,'empty')]))}
 const by=f=>[...items].filter(([,v])=>f(v)).sort((a,b)=>((a[1].date||'')+(a[1].time||'')).localeCompare((b[1].date||'')+(b[1].time||'')));
+let lead=3;try{lead=+localStorage.getItem('lead')||3}catch(e){}
+const dues=()=>by(v=>v.type==='pay'&&!v.paid&&catOf(v)!=='alacak'&&v.date<=plus(lead));
+function calLink(x){
+  const today=iso(new Date()),d=(x.date<today?today:x.date).replaceAll('-','');
+  const q=new URLSearchParams({action:'TEMPLATE',text:'Ödeme: '+x.title+(x.amount!=null?' · '+money(x.amount):''),dates:d+'T090000/'+d+'T093000',ctz:'Europe/Istanbul'});
+  if(x.monthly)q.set('recur','RRULE:FREQ=MONTHLY');
+  const a=el('a',"📅 Google Takvim'e ekle");a.href='https://calendar.google.com/calendar/render?'+q;a.target='_blank';a.rel='noopener';return a;
+}
+function fillRem(id,list,empty){fill(id,list,empty);list.forEach(([,v],i)=>$(id).children[i].append(calLink(v)))}
 const plus=n=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)};
 function render(){
   const today=iso(new Date()),ym=today.slice(0,7);
@@ -247,6 +267,14 @@ function render(){
     b.onclick=()=>{if(k){cat=k;render();show(2)}else{sel=today;view=new Date();render();show(1)}scrollTo(0,0)};
     return b;
   }));
+  const due=dues(),late=due.filter(([,v])=>v.date<today);
+  fillRem('rLate',late,'Geciken ödeme yok.');
+  fillRem('rToday',due.filter(([,v])=>v.date===today),'Bugün son günü olan ödeme yok.');
+  fillRem('rSoon',due.filter(([,v])=>v.date>today),'Önümüzdeki '+lead+' günde ödeme yok.');
+  const tile=el('button',null,'wide'+(late.length||due.some(([,v])=>v.date===today)?' alarm':''));tile.type='button';
+  const bell=el('span','🔔','ic');bell.setAttribute('aria-hidden','true');
+  tile.append(bell,el('b','Ödeme Hatırlatma'),el('small',due.length?due.length+' ödeme · '+sum(due)+(late.length?' · '+late.length+' gecikmiş':''):'Yaklaşan ödeme yok'));
+  tile.onclick=()=>{show(4);scrollTo(0,0)};$('tiles').append(tile);
   const al=cat==='alacak',mine=by(v=>v.type==='pay'&&catOf(v)===cat);
   const open=mine.filter(([,v])=>!v.paid),done=mine.filter(([,v])=>v.paid);
   $('cats').replaceChildren(...Object.entries(CATS).map(([k,name])=>{
@@ -282,13 +310,14 @@ function render(){
   fill('dayList',by(v=>v.type!=='note'&&v.date===sel),'Bu güne ait kayıt yok.');
 }
 
-const tabs=['🏠 Ana Sayfa','📅 Takvim','💳 Ödemeler','📝 Notlar'];
+const tabs=['🏠 Ana Sayfa','📅 Takvim','💳 Ödemeler','📝 Notlar','🔔 Hatırlat'];
 function show(i){tabs.forEach((_,j)=>{$('p'+j).hidden=i!==j;$('nav').children[j].setAttribute('aria-selected',i===j)})}
 tabs.forEach((t,i)=>{const b=el('button',t);b.onclick=()=>show(i);$('nav').append(b)});show(0);
 $('prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);render()};
 $('nextm').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);render()};
 $('month').onclick=()=>{view=new Date();sel=iso(view);render()};
 $('q').oninput=render;
+$('lead').value=lead;$('lead').onchange=()=>{lead=+$('lead').value;try{localStorage.setItem('lead',lead)}catch(e){}render()};
 
 function summary(){
   const t=iso(new Date());
