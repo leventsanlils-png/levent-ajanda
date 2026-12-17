@@ -10,12 +10,13 @@ async function start() {
   const db = store.initializeFirestore(fb, { localCache: store.persistentLocalCache({ tabManager: store.persistentMultipleTabManager() }) });
   fs = store;
   let stop = null;
-  $('login').onclick = () => auth.signInWithPopup(a, new auth.GoogleAuthProvider()).catch(e => msg('Giriş yapılamadı: ' + e.code));
+  $('login').onclick = () => auth.signInWithPopup(a, new auth.GoogleAuthProvider()).catch(e => ($('sync').textContent = 'Giriş yapılamadı: ' + e.code));
   $('logout').onclick = () => auth.signOut(a);
   auth.onAuthStateChanged(a, user => {
     if (stop) stop();
     stop = null; col = null; ready = false; items = new Map(); render();
     $('login').hidden = !!user; $('logout').hidden = !user;
+    $('gate').hidden = !!user; document.body.classList.toggle('locked', !user);
     if (!user) { $('sync').textContent = 'Giriş yapılmadı'; msg(''); return; }
     col = store.collection(db, 'users', user.uid, 'items');
     stop = store.onSnapshot(col, { includeMetadataChanges: true }, snap => {
